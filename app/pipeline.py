@@ -1,0 +1,183 @@
+from app.normalizer import normalize_event
+from app.correlation.engine import CorrelationEngine
+from app.attack_graph.graph_builder import AttackGraphBuilder
+from app.risk.assessor import RiskAssessor
+from app.analyst.analyst import SecurityAnalyst
+
+
+class SecurityPipeline:
+    """
+    End-to-end security analysis pipeline.
+
+    Event
+        ↓
+    Normalization
+        ↓
+    Correlation
+        ↓
+    Attack Graph
+        ↓
+    Security Graph
+        ↓
+    Risk Assessment
+        ↓
+    Security Analyst
+    """
+
+    def __init__(self):
+
+        self.correlation_engine = (
+            CorrelationEngine()
+        )
+
+        self.graph_builder = (
+            AttackGraphBuilder()
+        )
+
+        self.risk_assessor = (
+            RiskAssessor()
+        )
+
+        self.security_analyst = (
+            SecurityAnalyst()
+        )
+
+    def process(self, events: list) -> dict:
+        """
+        Process security events through the
+        complete analysis pipeline.
+        """
+
+        # -----------------------------------------
+        # 1. Normalize events
+        # -----------------------------------------
+
+        normalized_events = [
+            normalize_event(event)
+            for event in events
+        ]
+
+        # -----------------------------------------
+        # 2. Correlation
+        # -----------------------------------------
+
+        sessions = (
+            self.correlation_engine.correlate(
+                normalized_events
+            )
+        )
+
+        findings = (
+            self.correlation_engine.detect_sequences(
+                sessions
+            )
+        )
+
+        # -----------------------------------------
+        # 3. Attack graph
+        # -----------------------------------------
+
+        graph = self.graph_builder.build_graph(
+            sessions
+        )
+
+        # -----------------------------------------
+        # 3.1 Security-focused graphs
+        # -----------------------------------------
+
+        security_graphs = {}
+
+        for session_id, session_events in sessions.items():
+
+            security_graphs[session_id] = (
+                self.graph_builder.build_security_path(
+                    session_events
+                )
+            )
+
+        # -----------------------------------------
+        # 4. Risk assessment
+        # -----------------------------------------
+
+        risk_results = []
+
+        for finding in findings:
+
+            session_id = finding[
+                "session_id"
+            ]
+
+            session_events = sessions.get(
+                session_id,
+                []
+            )
+
+            session_graph = (
+                self.graph_builder.build_attack_path(
+                    session_id,
+                    session_events
+                )
+            )
+
+            risk_result = (
+                self.risk_assessor.assess(
+                    finding,
+                    session_graph
+                )
+            )
+
+            risk_results.append(
+                risk_result
+            )
+
+        # -----------------------------------------
+        # 5. Security analyst
+        # -----------------------------------------
+
+        analyst_results = []
+
+        for index, finding in enumerate(
+            findings
+        ):
+
+            risk_result = risk_results[
+                index
+            ]
+
+            analysis = (
+                self.security_analyst.analyze(
+                    finding,
+                    risk_result
+                )
+            )
+
+            analyst_results.append(
+                analysis
+            )
+
+        # -----------------------------------------
+        # 6. Final result
+        # -----------------------------------------
+
+        return {
+            "normalized_events":
+                normalized_events,
+
+            "sessions":
+                sessions,
+
+            "findings":
+                findings,
+
+            "attack_graph":
+                graph,
+
+            "security_graphs":
+                security_graphs,
+
+            "risk_results":
+                risk_results,
+
+            "analyst_results":
+                analyst_results,
+        }

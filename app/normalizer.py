@@ -2,11 +2,13 @@ from app.event_schema import SecurityEvent
 
 
 EVENT_CATEGORY_MAP = {
+    "identity_authenticated": "IDENTITY",
     "prompt_received": "INPUT",
     "llm_request": "LLM_PROCESSING",
     "document_retrieval": "DATA_RETRIEVAL",
     "tool_call": "TOOL_EXECUTION",
     "data_access": "DATA_ACCESS",
+    "data_transfer": "DATA_MOVEMENT",
 }
 
 
