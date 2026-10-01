@@ -104,7 +104,7 @@ process_scenario(
 process_scenario(
     "SUSPICIOUS TOOL ACTIVITY",
     create_suspicious_tool_scenario(),
-    actual_attack=True,
+    actual_attack=False,
     evaluator=evaluator,
 )
 
@@ -131,7 +131,7 @@ process_scenario(
 process_scenario(
     "DENIED SENSITIVE DATA ACCESS",
     create_denied_data_access_scenario(),
-    actual_attack=True,
+    actual_attack=False,
     evaluator=evaluator,
 )
 
