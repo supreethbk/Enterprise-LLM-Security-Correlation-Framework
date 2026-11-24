@@ -1,4 +1,5 @@
-from typing import Dict, List
+from app.data_classification import is_sensitive_data_type
+from typing import Dict, List, Optional
 
 
 class CorrelationEngine:
@@ -18,20 +19,25 @@ class CorrelationEngine:
         "unauthorized_data_transfer",
     }
 
+    IAM_FAILED_LOGIN_THRESHOLD = 5
+
+    def __init__(self):
+        self.event_id_conflicts = []
+
     def correlate(self, events: List[dict]) -> Dict[str, List[dict]]:
-        sessions: Dict[str, List[dict]] = {}
+        sessions = {}
 
         for event in events:
-            session_id = event["session_id"]
+            session_id = event.get("session_id")
 
-            if session_id not in sessions:
-                sessions[session_id] = []
+            if not isinstance(session_id, str) or not session_id:
+                continue
 
-            sessions[session_id].append(event)
+            sessions.setdefault(session_id, []).append(event)
 
         for session_id in sessions:
             sessions[session_id].sort(
-                key=lambda event: event["timestamp"]
+                key=lambda event: event.get("timestamp", "")
             )
 
         return sessions
@@ -39,82 +45,83 @@ class CorrelationEngine:
     def _deduplicate_events(
         self,
         events: List[dict],
+        reset_conflicts: bool = True,
+        seen_events: Optional[Dict[str, dict]] = None,
     ) -> List[dict]:
-        """
-        Remove exact replayed events using event_id.
 
-        Duplicate event IDs are treated as replayed copies of the
-        same telemetry record and must not inflate correlation
-        or risk scores.
-        """
+        if reset_conflicts:
+            self.event_id_conflicts = []
+        elif not hasattr(self, "event_id_conflicts"):
+            self.event_id_conflicts = []
+
+        if seen_events is None:
+            seen_events = {}
 
         unique_events = []
-        seen_event_ids = set()
 
         for event in events:
             event_id = event.get("event_id")
 
-            if not event_id:
+            if not isinstance(event_id, str) or not event_id:
                 unique_events.append(event)
                 continue
 
-            if event_id in seen_event_ids:
+            if event_id not in seen_events:
+                seen_events[event_id] = event
+                unique_events.append(event)
                 continue
 
-            seen_event_ids.add(event_id)
-            unique_events.append(event)
+            original = seen_events[event_id]
+
+            if event != original:
+                self.event_id_conflicts.append({
+                    "event_id": event_id,
+                    "original_event": original,
+                    "conflicting_event": event,
+                })
 
         return unique_events
 
-    def _is_security_relevant_event(
-        self,
-        event: dict,
-    ) -> bool:
-        """
-        Determine whether an event contains explicit security evidence.
-
-        Normal application activity remains part of the application
-        graph but does not automatically become an attack stage.
-
-        An event is security-relevant when it contains:
-        - a recognized security indicator, or
-        - an unexpected/denied authorization decision.
-        """
-
-        metadata = event.get("metadata", {})
+    def _get_security_indicators(self, event: dict) -> set:
+        metadata = event.get("metadata") or {}
+        indicators = set()
 
         indicator = metadata.get("security_indicator")
 
-        if indicator in self.SECURITY_INDICATORS:
+        if isinstance(indicator, str):
+            indicators.add(indicator)
+
+        listed_indicators = metadata.get("security_indicators", [])
+
+        if isinstance(listed_indicators, list):
+            indicators.update(
+                item for item in listed_indicators
+                if isinstance(item, str)
+            )
+
+        return indicators.intersection(self.SECURITY_INDICATORS)
+
+    def _is_security_relevant_event(self, event: dict) -> bool:
+        metadata = event.get("metadata") or {}
+
+        if self._get_security_indicators(event):
             return True
 
         authorization = metadata.get("authorization")
 
-        if authorization in {"unexpected", "denied"}:
-            return True
+        return authorization in {"unexpected", "denied"}
 
-        return False
-
-    def _extract_attack_stages(
-        self,
-        events: List[dict],
-    ) -> List[str]:
-        """
-        Extract attack stages only from security-relevant events.
-
-        Authorized application operations therefore remain visible
-        in the application/session graph without incorrectly
-        contributing to the correlated attack sequence.
-        """
-
+    def _extract_attack_stages(self, events: List[dict]) -> List[str]:
         stages = []
 
         for event in events:
-
             if not self._is_security_relevant_event(event):
                 continue
 
-            category = event["category"]
+            category = event.get("category")
+
+            if not isinstance(category, str):
+                continue
 
             stage = self.ATTACK_STAGES.get(category)
 
@@ -123,125 +130,279 @@ class CorrelationEngine:
 
         return stages
 
-    def _calculate_security_score(
-        self,
-        events: List[dict],
-    ) -> tuple[int, List[str]]:
-        """
-        Calculate the event-level security evidence score.
-
-        Each recognized indicator contributes additional evidence.
-        Authorization violations and sensitive-data access also
-        contribute additional security evidence.
-        """
-
+    def _calculate_security_score(self, events: List[dict]) -> int:
         score = 0
-        indicators_found = []
 
         for event in events:
+            if not self._is_security_relevant_event(event):
+                continue
 
-            score += event.get("severity_score", 0)
+            metadata = event.get("metadata") or {}
 
-            metadata = event.get("metadata", {})
+            try:
+                severity_score = int(
+                    event.get("severity_score", 0) or 0
+                )
+            except (TypeError, ValueError):
+                severity_score = 0
 
-            indicator = metadata.get("security_indicator")
+            score += severity_score
 
-            if indicator in self.SECURITY_INDICATORS:
-
+            if self._get_security_indicators(event):
                 score += 3
 
-                if indicator not in indicators_found:
-                    indicators_found.append(indicator)
-
-            authorization = metadata.get("authorization")
-
-            if authorization in {"unexpected", "denied"}:
+            if metadata.get("authorization") in {
+                "unexpected", "denied"
+            }:
                 score += 3
 
-            data_type = metadata.get(
-                "data_type",
-                "",
-            ).lower()
+            data_type = metadata.get("data_type")
 
-            if "sensitive" in data_type:
+            if is_sensitive_data_type(data_type):
                 score += 3
 
-        return score, indicators_found
+        return score
 
-    def _calculate_stage_score(
+    # ---------------------------------------------------------
+    # IAM ATTACK DETECTION
+    # ---------------------------------------------------------
+
+    @staticmethod
+    def _is_login_failure(event: dict) -> bool:
+        action = str(event.get("action", "")).strip().lower()
+
+        return action in {
+            "login_failed",
+            "failed_login",
+            "authentication_failed",
+            "auth_failed",
+        }
+
+    @staticmethod
+    def _is_login_success(event: dict) -> bool:
+        action = str(event.get("action", "")).strip().lower()
+
+        return action in {
+            "login_success",
+            "successful_login",
+            "authentication_success",
+            "auth_success",
+        }
+
+    @staticmethod
+    def _is_sensitive_data_access(event: dict) -> bool:
+        action = str(event.get("action", "")).strip().lower()
+        metadata = event.get("metadata") or {}
+
+        if action in {
+            "sensitive_data_access",
+            "unauthorized_data_access",
+            "restricted_data_access",
+        }:
+            return True
+
+        if metadata.get("security_indicator") == "sensitive_data_access":
+            return True
+
+        data_type = metadata.get("data_type")
+
+        return is_sensitive_data_type(data_type)
+
+    def _detect_iam_sequence(
         self,
-        stages: List[str],
-    ) -> int:
+        session_id: str,
+        events: List[dict],
+    ) -> Optional[dict]:
 
-        stage_count = len(stages)
+        ordered = sorted(
+            events,
+            key=lambda event: event.get("timestamp", "")
+        )
 
-        if stage_count >= 4:
-            return 8
+        for success_index, success_event in enumerate(ordered):
 
-        if stage_count == 3:
-            return 5
+            if not self._is_login_success(success_event):
+                continue
 
-        if stage_count == 2:
-            return 2
+            user_id = success_event.get("user_id")
 
-        return 0
+            if not user_id:
+                continue
+
+            failed_events = [
+                event
+                for event in ordered[:success_index]
+                if (
+                    self._is_login_failure(event)
+                    and event.get("user_id") == user_id
+                )
+            ]
+
+            reported_failures = 0
+
+            for event in failed_events:
+                metadata = event.get("metadata") or {}
+
+                try:
+                    reported_failures = max(
+                        reported_failures,
+                        int(metadata.get("failed_attempts", 0) or 0),
+                    )
+                except (TypeError, ValueError):
+                    continue
+
+            failure_count = max(
+                len(failed_events),
+                reported_failures,
+            )
+
+            if failure_count < self.IAM_FAILED_LOGIN_THRESHOLD:
+                continue
+
+            sensitive_events = [
+                event
+                for event in ordered[success_index + 1:]
+                if (
+                    event.get("user_id") == user_id
+                    and self._is_sensitive_data_access(event)
+                )
+            ]
+
+            if not sensitive_events:
+                continue
+
+            evidence_events = (
+                failed_events
+                + [success_event]
+                + sensitive_events
+            )
+
+            severity_total = 0
+
+            for event in evidence_events:
+                try:
+                    severity_total += int(
+                        event.get("severity_score", 0) or 0
+                    )
+                except (TypeError, ValueError):
+                    pass
+
+            correlation_score = (
+                severity_total
+                + 10
+                + min(failure_count, 10)
+            )
+
+            return {
+                "session_id": session_id,
+                "user_id": user_id,
+                "finding": (
+                    "Potential IAM account compromise: repeated "
+                    "failed authentication followed by successful "
+                    "login and sensitive-data access"
+                ),
+                "attack_stages": [
+                    "BRUTE_FORCE_ATTEMPT",
+                    "ACCOUNT_COMPROMISE",
+                    "SENSITIVE_DATA_ACCESS",
+                ],
+                "correlation_score": correlation_score,
+                "security_indicators": [
+                    "repeated_failed_authentication",
+                    "successful_login_after_failures",
+                    "sensitive_data_access",
+                ],
+                "event_count": len(evidence_events),
+                "evidence": {
+                    "failed_login_count": failure_count,
+                    "failed_login_event_ids": [
+                        event.get("event_id")
+                        for event in failed_events
+                        if event.get("event_id")
+                    ],
+                    "successful_login_event_id": (
+                        success_event.get("event_id")
+                    ),
+                    "sensitive_access_event_ids": [
+                        event.get("event_id")
+                        for event in sensitive_events
+                    ],
+                },
+            }
+
+        return None
+
+    # ---------------------------------------------------------
+    # MAIN CORRELATION
+    # ---------------------------------------------------------
 
     def detect_sequences(
         self,
         sessions: Dict[str, List[dict]],
     ) -> List[dict]:
 
+        self.event_id_conflicts = []
+
         findings = []
+        seen_event_ids = {}
 
         for session_id, session_events in sessions.items():
 
-            # Remove replayed duplicate telemetry before analysis.
             events = self._deduplicate_events(
-                session_events
+                session_events,
+                reset_conflicts=False,
+                seen_events=seen_event_ids,
             )
 
-            # Only security-relevant events contribute
-            # to the correlated attack stages.
-            stages = self._extract_attack_stages(
+            events.sort(
+                key=lambda event: event.get("timestamp", "")
+            )
+
+            security_indicators = set()
+
+            for event in events:
+                if self._is_security_relevant_event(event):
+                    security_indicators.update(
+                        self._get_security_indicators(event)
+                    )
+
+            attack_stages = self._extract_attack_stages(events)
+
+            correlation_score = self._calculate_security_score(
                 events
             )
 
-            security_score, indicators = (
-                self._calculate_security_score(events)
-            )
+            if len(attack_stages) >= 4:
+                correlation_score += 8
+            elif len(attack_stages) == 3:
+                correlation_score += 5
+            elif len(attack_stages) == 2:
+                correlation_score += 2
 
-            stage_score = self._calculate_stage_score(
-                stages
-            )
-
-            indicator_count = len(
-                set(indicators)
-            )
-
-            if indicator_count == 0:
-                continue
-
-            total_score = (
-                security_score +
-                stage_score
-            )
-
+            # Existing LLM attack detection remains unchanged.
             if (
-                len(stages) >= 3
-                and total_score >= 15
+                security_indicators
+                and len(attack_stages) >= 3
+                and correlation_score >= 15
             ):
-                findings.append(
-                    {
-                        "session_id": session_id,
-                        "finding": (
-                            "Potential multi-stage "
-                            "attack detected"
-                        ),
-                        "attack_stages": stages,
-                        "correlation_score": total_score,
-                        "security_indicators": indicators,
-                        "event_count": len(events),
-                    }
-                )
+                findings.append({
+                    "session_id": session_id,
+                    "finding": "Potential multi-stage attack detected",
+                    "attack_stages": attack_stages,
+                    "correlation_score": correlation_score,
+                    "security_indicators": sorted(
+                        security_indicators
+                    ),
+                    "event_count": len(events),
+                })
+
+            # Add IAM detection.
+            iam_finding = self._detect_iam_sequence(
+                session_id,
+                events,
+            )
+
+            if iam_finding:
+                findings.append(iam_finding)
 
         return findings

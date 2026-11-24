@@ -1,0 +1,6 @@
+{
+  "document_id": "hr_policy",
+  "title": "Human Resources Leave Policy",
+  "required_permission": "data:read:hr",
+  "content": "This simulated HR policy describes annual leave requests, attendance management, employee records, leave approval procedures, and HR data handling. Access to HR records is restricted to authorized HR personnel."
+}

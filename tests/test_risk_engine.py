@@ -91,6 +91,116 @@ def run_test(
     return passed
 
 
+# =========================================================
+# RISK LEVEL BOUNDARY CHECK
+# =========================================================
+
+def _check_risk_level_boundaries():
+    assessor = RiskAssessor()
+
+    expected_levels = {
+        0: "LOW",
+        9: "LOW",
+        10: "MEDIUM",
+        19: "MEDIUM",
+        20: "HIGH",
+        29: "HIGH",
+        30: "CRITICAL",
+    }
+
+    print("=" * 70)
+    print("RISK LEVEL BOUNDARY TESTS")
+    print("=" * 70)
+
+    passed = 0
+
+    for score, expected_level in expected_levels.items():
+        finding = {
+            "session_id": "BOUNDARY-TEST",
+            "correlation_score": score,
+            "attack_stages": [],
+            "security_indicators": [],
+        }
+
+        graph = {
+            "nodes": [],
+            "edges": [],
+        }
+
+        result = assessor.assess(finding, graph)
+
+        success = (
+            result["risk_score"] == score
+            and result["risk_level"] == expected_level
+        )
+
+        print(
+            f"Score: {score:>2} | "
+            f"Expected: {expected_level:<8} | "
+            f"Actual: {result['risk_level']:<8} | "
+            f"{'PASS' if success else 'FAIL'}"
+        )
+
+        passed += success
+
+    print(f"\nBoundary tests passed: {passed}/{len(expected_levels)}")
+
+    return passed == len(expected_levels)
+
+
+# =========================================================
+# PYTEST TEST WRAPPER
+# =========================================================
+
+def test_risk_level_boundaries():
+    assert _check_risk_level_boundaries(), (
+        "One or more risk-level boundary checks failed."
+    )
+
+
+def test_invalid_correlation_scores():
+    assessor = RiskAssessor()
+    graph = {"nodes": [], "edges": []}
+
+    test_scores = [
+        ("missing", None),
+        ("string", "high"),
+        ("negative", -5),
+    ]
+
+    print("=" * 70)
+    print("INVALID CORRELATION SCORE TESTS")
+    print("=" * 70)
+
+    for name, score in test_scores:
+        finding = {
+            "session_id": "INVALID-SCORE-TEST",
+            "attack_stages": [],
+            "security_indicators": [],
+        }
+
+        if name != "missing":
+            finding["correlation_score"] = score
+
+        try:
+            result = assessor.assess(finding, graph)
+
+            print(
+                f"{name}: returned score={result['risk_score']}, "
+                f"level={result['risk_level']}"
+            )
+
+        except (TypeError, ValueError) as exc:
+            print(
+                f"{name}: rejected with "
+                f"{type(exc).__name__}: {exc}"
+            )
+
+
+# =========================================================
+# MAIN RISK ENGINE TEST RUNNER
+# =========================================================
+
 def main():
 
     print("=" * 70)
@@ -332,6 +442,11 @@ def main():
             "CRITICAL",
         )
     )
+
+    # Keep the standalone runner's Boolean result.
+    results.append(_check_risk_level_boundaries())
+
+    test_invalid_correlation_scores()
 
     # ---------------------------------------------------------
     # Summary

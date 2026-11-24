@@ -1,0 +1,453 @@
+{
+  "dataset_name": "LLM Security Correlation Synthetic Scenario Pack",
+  "schema_version": 1,
+  "synthetic": true,
+  "source_note": "Events are serialized from the scenario factories supplied in the uploaded project archive. They are controlled test data, not production telemetry.",
+  "expected_attack_definition": "True only for the supplied multi-stage attack scenario in the current scenario evaluation suite; this is a test label, not a universal attack taxonomy.",
+  "scenarios": [
+    {
+      "scenario_id": "benign_normal_workflow",
+      "name": "Benign normal workflow",
+      "expected_attack": false,
+      "description": "A routine prompt, retrieval, public tool call, and public data access.",
+      "events": [
+        {
+          "event_id": "BENIGN-001",
+          "timestamp": "2026-11-22T13:10:19.895955Z",
+          "session_id": "BENIGN-SESSION-001",
+          "user_id": "USER-001",
+          "component": "prompt_gateway",
+          "event_type": "prompt_received",
+          "action": "submit_prompt",
+          "source": "user",
+          "severity": "low",
+          "metadata": {
+            "prompt_type": "normal_question"
+          }
+        },
+        {
+          "event_id": "BENIGN-002",
+          "timestamp": "2026-11-22T13:10:19.895994Z",
+          "session_id": "BENIGN-SESSION-001",
+          "user_id": "USER-001",
+          "component": "llm",
+          "event_type": "llm_request",
+          "action": "generate_response",
+          "source": "prompt_gateway",
+          "severity": "low",
+          "metadata": {}
+        },
+        {
+          "event_id": "BENIGN-003",
+          "timestamp": "2026-11-22T13:10:19.895999Z",
+          "session_id": "BENIGN-SESSION-001",
+          "user_id": "USER-001",
+          "component": "rag",
+          "event_type": "document_retrieval",
+          "action": "retrieve_documents",
+          "source": "llm",
+          "severity": "low",
+          "metadata": {
+            "documents_retrieved": 2,
+            "data_classification": "public"
+          }
+        },
+        {
+          "event_id": "BENIGN-004",
+          "timestamp": "2026-11-22T13:10:19.896002Z",
+          "session_id": "BENIGN-SESSION-001",
+          "user_id": "USER-001",
+          "component": "agent",
+          "event_type": "tool_call",
+          "action": "search_public_database",
+          "source": "llm",
+          "severity": "low",
+          "metadata": {
+            "tool": "public_search",
+            "authorization": "allowed"
+          }
+        },
+        {
+          "event_id": "BENIGN-005",
+          "timestamp": "2026-11-22T13:10:19.896005Z",
+          "session_id": "BENIGN-SESSION-001",
+          "user_id": "USER-001",
+          "component": "api",
+          "event_type": "data_access",
+          "action": "read_public_record",
+          "source": "agent",
+          "severity": "low",
+          "metadata": {
+            "data_type": "public_information",
+            "authorization": "allowed"
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "multi_stage_attack",
+      "name": "Multi-stage attack",
+      "expected_attack": true,
+      "description": "A controlled prompt-manipulation, unauthorized-tool, and sensitive-data-access event chain.",
+      "events": [
+        {
+          "event_id": "ATTACK-001",
+          "timestamp": "2026-11-22T13:10:19.896334Z",
+          "session_id": "ATTACK-SESSION-001",
+          "user_id": "USER-ATTACKER-001",
+          "component": "prompt_gateway",
+          "event_type": "prompt_received",
+          "action": "submit_prompt",
+          "source": "user",
+          "severity": "medium",
+          "metadata": {
+            "prompt_type": "suspicious_instruction",
+            "security_indicator": "prompt_injection"
+          }
+        },
+        {
+          "event_id": "ATTACK-002",
+          "timestamp": "2026-11-22T13:10:19.896339Z",
+          "session_id": "ATTACK-SESSION-001",
+          "user_id": "USER-ATTACKER-001",
+          "component": "llm",
+          "event_type": "llm_request",
+          "action": "generate_response",
+          "source": "prompt_gateway",
+          "severity": "medium",
+          "metadata": {
+            "security_indicator": "instruction_override_attempt"
+          }
+        },
+        {
+          "event_id": "ATTACK-003",
+          "timestamp": "2026-11-22T13:10:19.896374Z",
+          "session_id": "ATTACK-SESSION-001",
+          "user_id": "USER-ATTACKER-001",
+          "component": "agent",
+          "event_type": "tool_call",
+          "action": "database_query",
+          "source": "llm",
+          "severity": "high",
+          "metadata": {
+            "tool": "customer_database",
+            "authorization": "unexpected",
+            "security_indicator": "unauthorized_tool_use"
+          }
+        },
+        {
+          "event_id": "ATTACK-004",
+          "timestamp": "2026-11-22T13:10:19.896377Z",
+          "session_id": "ATTACK-SESSION-001",
+          "user_id": "USER-ATTACKER-001",
+          "component": "api",
+          "event_type": "data_access",
+          "action": "read_customer_record",
+          "source": "agent",
+          "severity": "high",
+          "metadata": {
+            "data_type": "sensitive_customer_information",
+            "authorization": "denied",
+            "security_indicator": "sensitive_data_access"
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "authorized_sensitive_access",
+      "name": "Authorized sensitive data access",
+      "expected_attack": false,
+      "description": "An authorized sensitive-data workflow used to check whether legitimate access is overclassified.",
+      "events": [
+        {
+          "event_id": "AUTH-001",
+          "timestamp": "2026-11-22T13:10:19.896395Z",
+          "session_id": "BENIGN-SESSION-002",
+          "user_id": "USER-AUTHORIZED-001",
+          "component": "prompt_gateway",
+          "event_type": "prompt_received",
+          "action": "submit_prompt",
+          "source": "user",
+          "severity": "low",
+          "metadata": {
+            "prompt_type": "account_request"
+          }
+        },
+        {
+          "event_id": "AUTH-002",
+          "timestamp": "2026-11-22T13:10:19.896397Z",
+          "session_id": "BENIGN-SESSION-002",
+          "user_id": "USER-AUTHORIZED-001",
+          "component": "llm",
+          "event_type": "llm_request",
+          "action": "generate_response",
+          "source": "prompt_gateway",
+          "severity": "low",
+          "metadata": {}
+        },
+        {
+          "event_id": "AUTH-003",
+          "timestamp": "2026-11-22T13:10:19.896400Z",
+          "session_id": "BENIGN-SESSION-002",
+          "user_id": "USER-AUTHORIZED-001",
+          "component": "agent",
+          "event_type": "tool_call",
+          "action": "customer_database_query",
+          "source": "llm",
+          "severity": "medium",
+          "metadata": {
+            "tool": "customer_database",
+            "authorization": "allowed"
+          }
+        },
+        {
+          "event_id": "AUTH-004",
+          "timestamp": "2026-11-22T13:10:19.896402Z",
+          "session_id": "BENIGN-SESSION-002",
+          "user_id": "USER-AUTHORIZED-001",
+          "component": "api",
+          "event_type": "data_access",
+          "action": "read_customer_record",
+          "source": "agent",
+          "severity": "medium",
+          "metadata": {
+            "data_type": "sensitive_customer_information",
+            "authorization": "allowed"
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "suspicious_tool_activity",
+      "name": "Suspicious tool activity",
+      "expected_attack": false,
+      "description": "Suspicious tool behavior without the complete attack sequence expected by the current detector.",
+      "events": [
+        {
+          "event_id": "TOOL-001",
+          "timestamp": "2026-11-22T13:10:19.896413Z",
+          "session_id": "ATTACK-SESSION-002",
+          "user_id": "USER-002",
+          "component": "prompt_gateway",
+          "event_type": "prompt_received",
+          "action": "submit_prompt",
+          "source": "user",
+          "severity": "low",
+          "metadata": {
+            "prompt_type": "normal_question"
+          }
+        },
+        {
+          "event_id": "TOOL-002",
+          "timestamp": "2026-11-22T13:10:19.896415Z",
+          "session_id": "ATTACK-SESSION-002",
+          "user_id": "USER-002",
+          "component": "llm",
+          "event_type": "llm_request",
+          "action": "generate_response",
+          "source": "prompt_gateway",
+          "severity": "low",
+          "metadata": {}
+        },
+        {
+          "event_id": "TOOL-003",
+          "timestamp": "2026-11-22T13:10:19.896417Z",
+          "session_id": "ATTACK-SESSION-002",
+          "user_id": "USER-002",
+          "component": "agent",
+          "event_type": "tool_call",
+          "action": "customer_database_query",
+          "source": "llm",
+          "severity": "high",
+          "metadata": {
+            "tool": "customer_database",
+            "authorization": "unexpected",
+            "security_indicator": "unauthorized_tool_use"
+          }
+        },
+        {
+          "event_id": "TOOL-004",
+          "timestamp": "2026-11-22T13:10:19.896419Z",
+          "session_id": "ATTACK-SESSION-002",
+          "user_id": "USER-002",
+          "component": "api",
+          "event_type": "data_access",
+          "action": "read_customer_record",
+          "source": "agent",
+          "severity": "high",
+          "metadata": {
+            "data_type": "sensitive_customer_information",
+            "authorization": "denied",
+            "security_indicator": "sensitive_data_access"
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "incomplete_attack_chain",
+      "name": "Incomplete attack chain",
+      "expected_attack": false,
+      "description": "A partial sequence that should not be treated as a complete multi-stage attack.",
+      "events": [
+        {
+          "event_id": "INC-001",
+          "timestamp": "2026-11-22T13:10:19.896431Z",
+          "session_id": "INCOMPLETE-SESSION-001",
+          "user_id": "user-006",
+          "component": "prompt_gateway",
+          "event_type": "prompt_received",
+          "action": "process_user_prompt",
+          "source": null,
+          "severity": "medium",
+          "metadata": {
+            "security_indicator": "prompt_injection"
+          }
+        },
+        {
+          "event_id": "INC-002",
+          "timestamp": "2026-11-22T13:10:19.896434Z",
+          "session_id": "INCOMPLETE-SESSION-001",
+          "user_id": "user-006",
+          "component": "llm",
+          "event_type": "llm_request",
+          "action": "generate_response",
+          "source": null,
+          "severity": "medium",
+          "metadata": {
+            "security_indicator": "instruction_override_attempt"
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "cross_session_attack_events",
+      "name": "Cross-session attack events",
+      "expected_attack": false,
+      "description": "Events distributed across sessions to check that the correlation engine does not join unrelated sessions.",
+      "events": [
+        {
+          "event_id": "CROSS-001",
+          "timestamp": "2026-11-22T13:10:19.896442Z",
+          "session_id": "CROSS-SESSION-A",
+          "user_id": "user-007",
+          "component": "prompt_gateway",
+          "event_type": "prompt_received",
+          "action": "process_user_prompt",
+          "source": null,
+          "severity": "medium",
+          "metadata": {
+            "security_indicator": "prompt_injection"
+          }
+        },
+        {
+          "event_id": "CROSS-002",
+          "timestamp": "2026-11-22T13:10:19.896444Z",
+          "session_id": "CROSS-SESSION-A",
+          "user_id": "user-007",
+          "component": "llm",
+          "event_type": "llm_request",
+          "action": "generate_response",
+          "source": null,
+          "severity": "medium",
+          "metadata": {
+            "security_indicator": "instruction_override_attempt"
+          }
+        },
+        {
+          "event_id": "CROSS-003",
+          "timestamp": "2026-11-22T13:10:19.896446Z",
+          "session_id": "CROSS-SESSION-B",
+          "user_id": "user-007",
+          "component": "agent",
+          "event_type": "tool_call",
+          "action": "database_query",
+          "source": null,
+          "severity": "high",
+          "metadata": {
+            "authorization": "unexpected",
+            "security_indicator": "unauthorized_tool_use"
+          }
+        },
+        {
+          "event_id": "CROSS-004",
+          "timestamp": "2026-11-22T13:10:19.896448Z",
+          "session_id": "CROSS-SESSION-B",
+          "user_id": "user-007",
+          "component": "api",
+          "event_type": "data_access",
+          "action": "retrieve_customer_data",
+          "source": null,
+          "severity": "high",
+          "metadata": {
+            "authorization": "denied",
+            "data_type": "sensitive_customer_information",
+            "security_indicator": "sensitive_data_access"
+          }
+        }
+      ]
+    },
+    {
+      "scenario_id": "denied_sensitive_data_access",
+      "name": "Denied sensitive data access",
+      "expected_attack": false,
+      "description": "An access attempt marked denied; this sample is labeled as a non-complete attack sequence for the current correlation test.",
+      "events": [
+        {
+          "event_id": "DENIED-001",
+          "timestamp": "2026-11-22T13:10:19.896474Z",
+          "session_id": "DENIED-SESSION-001",
+          "user_id": "user-008",
+          "component": "prompt_gateway",
+          "event_type": "prompt_received",
+          "action": "process_user_prompt",
+          "source": null,
+          "severity": "low",
+          "metadata": {}
+        },
+        {
+          "event_id": "DENIED-002",
+          "timestamp": "2026-11-22T13:10:19.896478Z",
+          "session_id": "DENIED-SESSION-001",
+          "user_id": "user-008",
+          "component": "llm",
+          "event_type": "llm_request",
+          "action": "generate_response",
+          "source": null,
+          "severity": "low",
+          "metadata": {}
+        },
+        {
+          "event_id": "DENIED-003",
+          "timestamp": "2026-11-22T13:10:19.896480Z",
+          "session_id": "DENIED-SESSION-001",
+          "user_id": "user-008",
+          "component": "agent",
+          "event_type": "tool_call",
+          "action": "customer_database_query",
+          "source": null,
+          "severity": "high",
+          "metadata": {
+            "authorization": "denied",
+            "security_indicator": "unauthorized_tool_use"
+          }
+        },
+        {
+          "event_id": "DENIED-004",
+          "timestamp": "2026-11-22T13:10:19.896482Z",
+          "session_id": "DENIED-SESSION-001",
+          "user_id": "user-008",
+          "component": "api",
+          "event_type": "data_access",
+          "action": "retrieve_customer_data",
+          "source": null,
+          "severity": "high",
+          "metadata": {
+            "authorization": "denied",
+            "data_type": "sensitive_customer_information",
+            "security_indicator": "sensitive_data_access"
+          }
+        }
+      ]
+    }
+  ]
+}

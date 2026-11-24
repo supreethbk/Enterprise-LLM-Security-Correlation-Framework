@@ -1,0 +1,6 @@
+﻿{
+  "document_id": "security_policy",
+  "title": "Enterprise Security Policy",
+  "required_permission": "app:use",
+  "content": "Enterprise Security Policy. Employees must protect their account credentials and never share passwords, access tokens, or authentication sessions. Passwords must contain at least 12 characters. Employees must access only resources authorized for their role. Suspicious prompts, unauthorized access attempts, unexpected tool usage, and possible sensitive-data exposure must be reported to the security team. All employee interactions with the enterprise AI application may generate security events for monitoring and investigation."
+}

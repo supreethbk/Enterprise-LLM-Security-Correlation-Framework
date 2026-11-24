@@ -11,6 +11,25 @@ env/
 # Environment variables / secrets
 .env
 .env.*
+# The documented configuration template contains no secrets.
+!.env.example
+
+# Generated / local tool state
+.pytest_cache/
+.claude/settings.local.json
+
+# Local key material and runtime databases (credentials, chats, incidents)
+*.key
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+checkpoint_service/data/dev-secret.txt
+checkpoint_service/data/*.sqlite3
+
+# Local backups
+backups/
+*.bak
+*.backup
 
 # IDE
 .vscode/

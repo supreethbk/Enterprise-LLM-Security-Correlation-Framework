@@ -1,0 +1,6 @@
+{
+  "document_id": "DOC-SELF-SERVICE",
+  "title": "Employee Self-Service Guidance",
+  "required_permission": "data:read:self",
+  "content": "This synthetic example illustrates content restricted to a user with the self-service data permission. It contains no personal or real employee information."
+}

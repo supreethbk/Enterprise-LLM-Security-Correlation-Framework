@@ -1,0 +1,6 @@
+{
+  "document_id": "employee_handbook",
+  "title": "Employee Handbook",
+  "required_permission": "data:read:self",
+  "content": "This simulated employee handbook covers account security, acceptable use of enterprise applications, password protection, responsible AI usage, and reporting security incidents. Employees must not share authentication tokens or access another employee's private information."
+}

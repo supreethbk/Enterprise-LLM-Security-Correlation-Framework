@@ -1,0 +1,6 @@
+{
+  "document_id": "DOC-SECURITY-INCIDENTS",
+  "title": "Security Incident Handling Guidance",
+  "required_permission": "security:incidents:read",
+  "content": "This synthetic example illustrates analyst-only incident-handling guidance for a local research prototype."
+}

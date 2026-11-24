@@ -1,0 +1,11 @@
+# Enterprise LLM Security Correlation Framework
+# Tested package versions from the project environment
+
+fastapi==0.141.1
+graphviz==0.21
+httpx==0.28.1
+pandas==3.0.6
+plotly==7.1.0
+pydantic==2.13.5
+streamlit==1.64.0
+uvicorn==0.53.0

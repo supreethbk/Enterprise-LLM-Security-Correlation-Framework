@@ -1,0 +1,6 @@
+{
+  "document_id": "DOC-PUBLIC-SECURITY",
+  "title": "Security Program Overview",
+  "required_permission": "app:use",
+  "content": "This sample public document describes the prototype security monitoring workflow: event collection, normalization, correlation, attack graph generation, risk assessment, and analyst review."
+}

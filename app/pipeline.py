@@ -10,17 +10,17 @@ class SecurityPipeline:
     End-to-end security analysis pipeline.
 
     Event
-        ↓
+        |
     Normalization
-        ↓
+        |
     Correlation
-        ↓
+        |
     Attack Graph
-        ↓
+        |
     Security Graph
-        ↓
+        |
     Risk Assessment
-        ↓
+        |
     Security Analyst
     """
 
@@ -42,10 +42,29 @@ class SecurityPipeline:
             SecurityAnalyst()
         )
 
+    @staticmethod
+    def _unique_events(events: list) -> list:
+        """Keep the first event for each event_id; keep ID-less events."""
+
+        seen = set()
+        unique = []
+
+        for event in events:
+            event_id = event.get("event_id")
+
+            if isinstance(event_id, str) and event_id:
+                if event_id in seen:
+                    continue
+                seen.add(event_id)
+
+            unique.append(event)
+
+        return unique
+
     def process(self, events: list) -> dict:
         """
-        Process security events through the
-        complete analysis pipeline.
+        Process security events through the complete
+        analysis pipeline.
         """
 
         # -----------------------------------------
@@ -77,6 +96,15 @@ class SecurityPipeline:
         # 3. Attack graph
         # -----------------------------------------
 
+        # Graphs use the same first-occurrence deduplication as the
+        # correlation score; replayed events otherwise produced duplicate
+        # nodes and self-loop edges (E1 -> E1) in the attack graph.
+        raw_sessions = sessions
+        sessions = {
+            session_id: self._unique_events(session_events)
+            for session_id, session_events in raw_sessions.items()
+        }
+
         graph = self.graph_builder.build_graph(
             sessions
         )
@@ -89,9 +117,16 @@ class SecurityPipeline:
 
         for session_id, session_events in sessions.items():
 
+            session_findings = [
+                finding
+                for finding in findings
+                if finding.get("session_id") == session_id
+            ]
+
             security_graphs[session_id] = (
                 self.graph_builder.build_security_path(
-                    session_events
+                    session_events,
+                    session_findings,
                 )
             )
 
@@ -100,6 +135,7 @@ class SecurityPipeline:
         # -----------------------------------------
 
         risk_results = []
+        finding_graphs = []
 
         for finding in findings:
 
@@ -130,6 +166,10 @@ class SecurityPipeline:
                 risk_result
             )
 
+            finding_graphs.append(
+                session_graph
+            )
+
         # -----------------------------------------
         # 5. Security analyst
         # -----------------------------------------
@@ -144,10 +184,15 @@ class SecurityPipeline:
                 index
             ]
 
+            session_graph = finding_graphs[
+                index
+            ]
+
             analysis = (
                 self.security_analyst.analyze(
                     finding,
-                    risk_result
+                    risk_result,
+                    session_graph,
                 )
             )
 
@@ -160,24 +205,14 @@ class SecurityPipeline:
         # -----------------------------------------
 
         return {
-            "normalized_events":
-                normalized_events,
-
-            "sessions":
-                sessions,
-
-            "findings":
-                findings,
-
-            "attack_graph":
-                graph,
-
-            "security_graphs":
-                security_graphs,
-
-            "risk_results":
-                risk_results,
-
-            "analyst_results":
-                analyst_results,
+            "normalized_events": normalized_events,
+            "sessions": raw_sessions,
+            "findings": findings,
+            "attack_graph": graph,
+            "security_graphs": security_graphs,
+            "risk_results": risk_results,
+            "analyst_results": analyst_results,
+            "event_id_conflicts": (
+                self.correlation_engine.event_id_conflicts
+            ),
         }

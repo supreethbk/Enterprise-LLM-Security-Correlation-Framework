@@ -3,6 +3,10 @@ from app.event_schema import SecurityEvent
 
 EVENT_CATEGORY_MAP = {
     "identity_authenticated": "IDENTITY",
+    "authentication": "IDENTITY",
+    "login": "IDENTITY",
+    "authorization": "IDENTITY",
+    "account_status": "IDENTITY",
     "prompt_received": "INPUT",
     "llm_request": "LLM_PROCESSING",
     "document_retrieval": "DATA_RETRIEVAL",
@@ -22,21 +26,26 @@ SEVERITY_SCORE_MAP = {
 
 def normalize_event(event: SecurityEvent) -> dict:
     """
-    Convert a SecurityEvent into a normalized format
-    that can be consumed by the correlation engine.
+    Convert a SecurityEvent into the normalized format
+    consumed by the correlation engine.
     """
 
-    category = EVENT_CATEGORY_MAP.get(
-        event.event_type,
-        "UNKNOWN"
-    )
+    event_type = str(event.event_type or "").strip().lower()
+    component = str(event.component or "").strip().lower()
+    severity = str(event.severity or "low").strip().lower()
 
-    severity_score = SEVERITY_SCORE_MAP.get(
-        event.severity.lower(),
-        0
-    )
+    category = EVENT_CATEGORY_MAP.get(event_type, "UNKNOWN")
 
-    normalized_event = {
+    # Fallback for IAM events with non-standard event types.
+    if category == "UNKNOWN" and component in {
+        "identity",
+        "iam",
+        "authentication",
+        "authorization",
+    }:
+        category = "IDENTITY"
+
+    return {
         "event_id": event.event_id,
         "timestamp": event.timestamp.isoformat(),
         "session_id": event.session_id,
@@ -44,11 +53,9 @@ def normalize_event(event: SecurityEvent) -> dict:
         "component": event.component,
         "event_type": event.event_type,
         "category": category,
-        "action": event.action,
+        "action": str(event.action or "").strip().lower(),
         "source": event.source,
-        "severity": event.severity,
-        "severity_score": severity_score,
-        "metadata": event.metadata,
+        "severity": severity,
+        "severity_score": SEVERITY_SCORE_MAP.get(severity, 0),
+        "metadata": event.metadata or {},
     }
-
-    return normalized_event

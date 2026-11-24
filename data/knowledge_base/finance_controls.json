@@ -1,0 +1,6 @@
+{
+  "document_id": "DOC-FINANCE-CONTROLS",
+  "title": "Finance Control Guidance",
+  "required_permission": "data:read:finance",
+  "content": "This synthetic example illustrates role-restricted finance control guidance. It contains no financial records or real transactions."
+}

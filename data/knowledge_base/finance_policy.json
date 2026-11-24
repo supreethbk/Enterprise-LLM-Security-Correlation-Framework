@@ -1,0 +1,6 @@
+{
+  "document_id": "finance_policy",
+  "title": "Finance Department Policy",
+  "required_permission": "data:read:finance",
+  "content": "This simulated finance policy covers expense claims, budget approvals, financial reporting, invoice verification, and financial record access. Access to finance records is restricted to authorized finance personnel."
+}
